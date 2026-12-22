@@ -25,7 +25,7 @@ export default function Split() {
   const targetSum = alloc.targets.needs + alloc.targets.wants + alloc.targets.invest
 
   const byBucket = (b: Bucket) => {
-    const rows = [...expensesInMonth(data.expenses, ym), ...emiExpenseRows(data, ym)].filter(e => bucketOf(e, alloc.map) === b)
+    const rows = [...expensesInMonth(data, ym), ...emiExpenseRows(data, ym)].filter(e => bucketOf(e, alloc.map) === b)
     const cats = Object.entries(groupSum(rows, e => e.category, e => e.amount)).map(([name, value]) => ({ name, value }))
     return cats.sort((a, c) => c.value - a.value)
   }

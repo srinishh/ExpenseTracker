@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useStore } from '../store'
 import { Avatar, Card, Empty, PageHeader, Progress, Stat } from '../components/ui'
 import {
-  BUCKETS, CATEGORY_EMOJI, PALETTE, addMonths, bucketOf, bucketTotals, getAllocation, cardStatus, currentYM, dateLabel, daysUntil, emiDueIn, emiStatus,
+  BUCKETS, CATEGORY_EMOJI, PALETTE, addMonths, bucketOf, bucketTotals, getAllocation, cardStatus, currentYM, dateLabel, dayInMonth, daysUntil, emiDueIn, emiStatus,
   expensesInMonth, fmt, groupSum, incomeInMonth, lastNMonths, monthLabel, pct, shareLedger, sumBy, todayISO, tripSettlement,
 } from '../utils'
 import type { PageId } from '../App'
@@ -26,12 +26,12 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
   const calc = useMemo(() => {
     const { map } = getAllocation(data)
     // Investments are money saved, not spent, so they stay out of "Spending"
-    const spends = (m: string) => expensesInMonth(data.expenses, m).filter(e => bucketOf(e, map) !== 'invest')
+    const spends = (m: string) => expensesInMonth(data, m).filter(e => bucketOf(e, map) !== 'invest')
     const emiOut = (m: string) => sumBy(data.emis.filter(e => emiDueIn(e, m)), e => emiStatus(e).yourMonthly)
     const monthTotals = (m: string) => {
       const income = incomeInMonth(data.incomes, m)
       const spend = sumBy(spends(m), e => e.amount)
-      const invested = sumBy(expensesInMonth(data.expenses, m), e => e.amount) - spend
+      const invested = sumBy(expensesInMonth(data, m), e => e.amount) - spend
       const emi = emiOut(m)
       return { m, label: monthLabel(m), income, spend, invested, emi, savings: income - spend - emi }
     }
@@ -73,8 +73,9 @@ export default function Dashboard({ go }: { go: (p: PageId) => void }) {
     let base = prev.spend
     let label = 'last month'
     if (isCurrent) {
-      const dayNow = todayISO().slice(8)
-      base = sumBy(spends(prev.m).filter(e => e.recurring || e.date.slice(8) <= dayNow), e => e.amount)
+      // Compare purchase dates in full: card spends due last month may have been made the month before
+      const samePoint = dayInMonth(prev.m, Number(todayISO().slice(8)))
+      base = sumBy(spends(prev.m).filter(e => e.recurring || e.date <= samePoint), e => e.amount)
       label = 'the same point last month'
     }
     const change = base ? ((cur.spend - base) / base) * 100 : 0
