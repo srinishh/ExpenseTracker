@@ -31,7 +31,7 @@ export interface Expense {
   memberId?: ID
   method: PaymentMethod
   cardId?: ID
-  billed?: boolean // only meaningful for card spends; false = unbilled
+  billed?: boolean // only meaningful for card spends; false = unbilled (unless paid)
   recurring?: boolean
   bucket?: Bucket // overrides the category's default bucket
   emiId?: ID // set on rows generated from an EMI instalment (never stored)
