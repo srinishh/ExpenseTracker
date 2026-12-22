@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppData, CreditCard, Emi, Expense } from './types'
 import {
   addMonths, bucketTotals, cardBillDue, cardStatus, dueDate, emiDueIn, emiExpenseRows, emiMonthly, emiStatus,
-  isPaid, isUnbilled, monthsBetween, shareLedger, tripSettlement,
+  expensesInMonth, isPaid, isUnbilled, monthsBetween, shareLedger, tripSettlement,
 } from './utils'
 
 // ---------- fixtures ----------
@@ -520,6 +520,41 @@ describe('bucketTotals', () => {
       emis: [makeEmi({ principal: 60000, rate: 0, tenure: 6, shares: [{ memberId: 'mom', percent: 50 }] })],
     })
     expect(bucketTotals(data, '2026-03')).toEqual({ needs: 4000 + 1500 + 5000, wants: 2000, invest: 5000, emi: 5000 })
+  })
+})
+
+// ---------- Which month an expense counts in ----------
+
+describe('expensesInMonth', () => {
+  const card = makeCard({ billingDay: 20, dueDay: 10 })
+  const ids = (expenses: Expense[], ym: string) => expensesInMonth({ expenses, cards: [card] }, ym).map(e => e.id)
+
+  it('puts card spends in the month their bill is due, across the year end', () => {
+    const spends = [
+      makeExpense({ id: 'before', cardId: 'card1', date: '2026-11-20' }), // on the statement day
+      makeExpense({ id: 'after', cardId: 'card1', date: '2026-11-21' }),
+      makeExpense({ id: 'late', cardId: 'card1', date: '2026-12-22' }),
+    ]
+    expect(ids(spends, '2026-11')).toEqual([])
+    expect(ids(spends, '2026-12')).toEqual(['before'])
+    expect(ids(spends, '2027-01')).toEqual(['after'])
+    expect(ids(spends, '2027-02')).toEqual(['late'])
+  })
+
+  it('keeps a card spend in the same month whether or not it is paid', () => {
+    const spend = makeExpense({ id: 'x', cardId: 'card1', date: '2026-12-10' })
+    expect(ids([{ ...spend, paid: false }], '2027-01')).toEqual(['x'])
+    expect(ids([spend], '2027-01')).toEqual(['x'])
+  })
+
+  it('leaves other payments, unknown cards and monthly card bills on their own dates', () => {
+    const list = [
+      makeExpense({ id: 'upi', date: '2026-12-22' }),
+      makeExpense({ id: 'gone', cardId: 'deleted', date: '2026-12-22' }),
+      makeExpense({ id: 'monthly', cardId: 'card1', date: '2026-12-22', recurring: true }),
+    ]
+    expect(ids(list, '2026-12')).toEqual(['upi', 'gone', 'monthly'])
+    expect(ids(list, '2027-01')).toEqual(['monthly'])
   })
 })
 

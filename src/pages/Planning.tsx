@@ -11,8 +11,8 @@ export default function Planning() {
   const [goal, setGoal] = useState<Goal | null>(null)
   const [deposit, setDeposit] = useState<Goal | null>(null)
   const ym = currentYM()
-  const monthExp = expensesInMonth(data.expenses, ym)
-  const spentIn = (cat: string, m = ym) => sumBy(expensesInMonth(data.expenses, m).filter(e => e.category === cat), e => e.amount)
+  const monthExp = expensesInMonth(data, ym)
+  const spentIn = (cat: string, m = ym) => sumBy(expensesInMonth(data, m).filter(e => e.category === cat), e => e.amount)
   const avg3 = (cat: string) => sumBy(lastNMonths(3, addMonths(ym, -1)), m => spentIn(cat, m)) / 3
   const totalBudget = sumBy(Object.values(data.budgets), v => v)
   const budgetedSpend = sumBy(monthExp.filter(e => data.budgets[e.category]), e => e.amount)

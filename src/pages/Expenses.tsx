@@ -6,7 +6,7 @@ import { BucketPicker } from './Split'
 import { FAMILY, MemberSpending } from '../components/MemberSpending'
 import { EmiForm } from './CreditCards'
 import {
-  BUCKETS, BUCKET_LABEL, CATEGORY_EMOJI, EXPENSE_CATEGORIES, addMonths, bucketOf, emiExpenseRows, emiStatus, getAllocation, currentYM, dateLabel, daysUntil, dueDate, expensesInMonth, isMonthly, isPaid, isUnbilled, fmt, groupSum, monthLabel, sumBy, todayISO, uid,
+  BUCKETS, BUCKET_LABEL, CATEGORY_EMOJI, EXPENSE_CATEGORIES, addMonths, bucketOf, cardBillDue, emiExpenseRows, emiStatus, getAllocation, currentYM, dateLabel, daysUntil, dueDate, expensesInMonth, isMonthly, isPaid, isUnbilled, fmt, groupSum, monthLabel, sumBy, todayISO, uid, ymOf,
 } from '../utils'
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = { upi: '📱 UPI', cash: '💵 Cash', card: '💳 Card', bank: '🏦 Bank' }
@@ -24,7 +24,7 @@ export default function Expenses() {
 
   const { map } = getAllocation(data)
   const emiRows = emiExpenseRows(data, ym)
-  const all = [...expensesInMonth(data.expenses, ym), ...emiRows]
+  const all = [...expensesInMonth(data, ym), ...emiRows]
   const open = (e: Expense) => {
     if (!e.emiId) return setEditing(e)
     const emi = data.emis.find(x => x.id === e.emiId)
@@ -212,6 +212,8 @@ export function ExpenseForm({ expense, onClose, onDelete, title }: {
   const { data, update } = useStore()
   const [f, setF] = useState(expense)
   const autoBucket = getAllocation(data).map[f.category] ?? 'wants'
+  const formCard = f.method === 'card' ? data.cards.find(c => c.id === f.cardId) ?? data.cards[0] : undefined
+  const billDue = formCard && f.date && !f.recurring ? cardBillDue(formCard, f.date) : undefined
   // A new card spend is still owed to the bank; anything else is normally paid on the spot
   const setMethod = (method: PaymentMethod) =>
     setF({ ...f, method, ...(!f.id && { paid: method === 'card' ? false : undefined }) })
@@ -251,7 +253,7 @@ export function ExpenseForm({ expense, onClose, onDelete, title }: {
           </select>
         </Field>
         {f.method === 'card' && (
-          <Field label="Card">
+          <Field label="Card" hint={billDue && `Counts in ${monthLabel(ymOf(billDue), true)}: bill due ${dateLabel(billDue)}`}>
             {data.cards.length ? (
               <select value={f.cardId ?? data.cards[0].id} onChange={e => setF({ ...f, cardId: e.target.value })}>
                 {data.cards.map(c => <option key={c.id} value={c.id}>{c.bank} {c.name} ••{c.last4}</option>)}

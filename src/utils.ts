@@ -162,8 +162,9 @@ export function incomeInMonth(incomes: Income[], ym: string, memberId?: string) 
     .reduce((s, i) => s + i.amount, 0)
 }
 
-export function expensesInMonth(expenses: Expense[], ym: string) {
-  return expenses.filter(e => countsInMonth(e, ym))
+/** One-off card spends count in the month their bill is due, not the month of purchase. */
+export function expensesInMonth({ expenses, cards }: Pick<AppData, 'expenses' | 'cards'>, ym: string) {
+  return expenses.filter(e => e.recurring ? countsInMonth(e, ym) : ymOf(dueDate(e, ym, cards)) === ym)
 }
 
 export function sumBy<T>(items: T[], f: (t: T) => number) {
@@ -187,7 +188,7 @@ export function emiMonthly(principal: number, annualRate: number, months: number
 }
 
 /** Day `day` of month `ym` as YYYY-MM-DD, moved back to the month's last day when the month is shorter (31 → 28 Feb). */
-function dayInMonth(ym: string, day: number) {
+export function dayInMonth(ym: string, day: number) {
   const [y, m] = ym.split('-').map(Number)
   return `${ym}-${pad(Math.min(day || 1, new Date(y, m, 0).getDate()))}`
 }
@@ -328,7 +329,7 @@ export function bucketTotals(data: AppData, ym: string) {
   const { map } = getAllocation(data)
   const totals: Record<Bucket, number> = { needs: 0, wants: 0, invest: 0 }
   const emiRows = emiExpenseRows(data, ym)
-  for (const e of [...expensesInMonth(data.expenses, ym), ...emiRows]) totals[bucketOf(e, map)] += e.amount
+  for (const e of [...expensesInMonth(data, ym), ...emiRows]) totals[bucketOf(e, map)] += e.amount
   return { ...totals, emi: sumBy(emiRows, e => e.amount) }
 }
 
