@@ -262,9 +262,21 @@ function nextDayOfMonth(day: number, from: Date) {
   return d
 }
 
+/** Card spends not yet on a statement. Anything ticked as paid no longer counts against the card. */
+export function isUnbilled(e: Expense, ym = currentYM()) {
+  return !!e.cardId && !e.billed && !isPaid(e, ym)
+}
+
+/** When a spend made on `date` has to be paid: the due date of the first statement on or after it. */
+export function cardBillDue(card: CreditCard, date: string) {
+  const statement = nextDayOfMonth(card.billingDay, parseISO(date))
+  const dayAfter = new Date(statement.getFullYear(), statement.getMonth(), statement.getDate() + 1)
+  return toISO(nextDayOfMonth(card.dueDay, dayAfter))
+}
+
 export function cardStatus(card: CreditCard, data: AppData) {
   const today = parseISO(todayISO())
-  const unbilledItems = data.expenses.filter(e => e.cardId === card.id && !e.billed)
+  const unbilledItems = data.expenses.filter(e => e.cardId === card.id && isUnbilled(e))
   const unbilled = sumBy(unbilledItems, e => e.amount)
   const cardEmis = data.emis.filter(e => e.cardId === card.id).map(e => ({ emi: e, st: emiStatus(e) }))
   const emiBlocked = sumBy(cardEmis, x => x.st.outstanding)
@@ -362,8 +374,14 @@ export function isPaid(e: Expense, ym: string) {
   return e.paid !== false
 }
 
-/** When this item falls due in `ym`: its own date, or for monthly items the same day in that month. */
-export function dueDate(e: Expense, ym: string) {
-  if (!e.recurring) return e.date
+/**
+ * When this item falls due in `ym`: its own date, or for monthly items the same day in that month.
+ * One-off card spends fall due with the card's bill.
+ */
+export function dueDate(e: Expense, ym: string, cards: CreditCard[] = []) {
+  if (!e.recurring) {
+    const card = e.emiId ? undefined : cards.find(c => c.id === e.cardId)
+    return card ? cardBillDue(card, e.date) : e.date
+  }
   return dayInMonth(ym, Number(e.date.slice(8)))
 }

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AppData, CreditCard, Emi, Expense } from './types'
 import {
-  addMonths, bucketTotals, cardStatus, dueDate, emiDueIn, emiExpenseRows, emiMonthly, emiStatus,
-  isPaid, monthsBetween, shareLedger, tripSettlement,
+  addMonths, bucketTotals, cardBillDue, cardStatus, dueDate, emiDueIn, emiExpenseRows, emiMonthly, emiStatus,
+  isPaid, isUnbilled, monthsBetween, shareLedger, tripSettlement,
 } from './utils'
 
 // ---------- fixtures ----------
@@ -346,10 +346,10 @@ describe('cardStatus', () => {
     const data = makeData({
       cards: [card],
       expenses: [
-        makeExpense({ id: 'u1', cardId: 'card1', amount: 2500, billed: false }),
-        makeExpense({ id: 'u2', cardId: 'card1', amount: 1500 }), // billed missing = unbilled
+        makeExpense({ id: 'u1', cardId: 'card1', amount: 2500, billed: false, paid: false }),
+        makeExpense({ id: 'u2', cardId: 'card1', amount: 1500, paid: false }), // billed missing = unbilled
         makeExpense({ id: 'b1', cardId: 'card1', amount: 9999, billed: true }), // already on the statement
-        makeExpense({ id: 'o1', cardId: 'other', amount: 7777, billed: false }), // another card
+        makeExpense({ id: 'o1', cardId: 'other', amount: 7777, billed: false, paid: false }), // another card
       ],
       emis: [makeEmi({ cardId: 'card1', principal: 60000, rate: 0, tenure: 6, startDate: '2026-01-10' })],
     })
@@ -362,6 +362,30 @@ describe('cardStatus', () => {
     expect(st.available).toBeCloseTo(200000 - 49000, 6)
     expect(st.utilization).toBeCloseTo(24.5, 6)
     expect(st.cardEmis).toHaveLength(1)
+  })
+
+  it('leaves out spends already marked paid, freeing up the limit', () => {
+    setToday('2026-03-10')
+    const card = makeCard({ limit: 100000 })
+    const data = makeData({
+      cards: [card],
+      expenses: [
+        makeExpense({ id: 'paid', cardId: 'card1', amount: 5400, billed: false }), // ticked on the Expenses page
+        makeExpense({ id: 'owed', cardId: 'card1', amount: 500, billed: false, paid: false }),
+      ],
+    })
+    const st = cardStatus(card, data)
+    expect(st.unbilledItems.map(e => e.id)).toEqual(['owed'])
+    expect(st.unbilled).toBe(500)
+    expect(st.available).toBe(99500)
+  })
+
+  it('follows this month\'s tick for a monthly card spend', () => {
+    const bill = makeExpense({ cardId: 'card1', recurring: true, billed: false, paidMonths: ['2026-03'] })
+    setToday('2026-03-10')
+    expect(isUnbilled(bill)).toBe(false)
+    setToday('2026-04-10')
+    expect(isUnbilled(bill)).toBe(true)
   })
 
   it('drops finished EMIs from the monthly total and blocked limit', () => {
@@ -513,6 +537,17 @@ describe('isPaid and dueDate', () => {
     expect(isPaid(bill, '2026-02')).toBe(true)
     expect(isPaid(bill, '2026-03')).toBe(false)
     expect(isPaid(bill, '2026-04')).toBe(true)
+  })
+
+  it('makes a card spend due with the bill it lands on', () => {
+    const card = makeCard({ billingDay: 15, dueDay: 5 })
+    expect(cardBillDue(card, '2026-03-10')).toBe('2026-04-05')
+    expect(cardBillDue(card, '2026-03-15')).toBe('2026-04-05')
+    expect(cardBillDue(card, '2026-03-16')).toBe('2026-05-05')
+    expect(cardBillDue(makeCard({ billingDay: 5, dueDay: 25 }), '2026-03-03')).toBe('2026-03-25')
+    const spend = makeExpense({ cardId: 'card1', date: '2026-03-10' })
+    expect(dueDate(spend, '2026-03', [card])).toBe('2026-04-05')
+    expect(dueDate({ ...spend, cardId: undefined }, '2026-03', [card])).toBe('2026-03-10')
   })
 
   it('puts a recurring bill on the same day each month, clamped to month end', () => {

@@ -4,7 +4,7 @@ import { Avatar, Card, Empty, Field, Modal, NumInput, PageHeader, Progress, Stat
 import { ExpenseForm, newExpense } from './Expenses'
 import type { CreditCard, Emi, EmiShare } from '../types'
 import {
-  EMI_CATEGORY, EXPENSE_CATEGORIES, CATEGORY_EMOJI, addMonths, cardStatus, currentYM, dateLabel, daysUntil, emiMonthly, emiStatus, fmt, monthLabel, pct,
+  EMI_CATEGORY, EXPENSE_CATEGORIES, CATEGORY_EMOJI, addMonths, cardStatus, currentYM, dateLabel, daysUntil, emiMonthly, emiStatus, fmt, isUnbilled, monthLabel, pct,
   shareLedger, sumBy, todayISO, uid, ymOf,
 } from '../utils'
 
@@ -56,9 +56,18 @@ function CardsView() {
     if (!card || !st) return
     if (!confirm(`Move ${fmt(st.unbilled)} of unbilled spends to the statement and add this month's EMIs (${fmt(st.emiMonthlyTotal)})?`)) return
     update(d => {
-      for (const e of d.expenses) if (e.cardId === card.id && !e.billed) e.billed = true
+      for (const e of d.expenses) if (e.cardId === card.id && isUnbilled(e)) e.billed = true
       const c = d.cards.find(c => c.id === card.id)!
       c.billedOutstanding += st.unbilled + st.emiMonthlyTotal
+    })
+  }
+
+  const markBillPaid = () => {
+    if (!card || !confirm(`Mark ${fmt(card.billedOutstanding)} bill as paid?`)) return
+    update(d => {
+      d.cards.find(c => c.id === card.id)!.billedOutstanding = 0
+      // The spends on that bill are settled too, so they leave "To pay" on the Expenses page
+      for (const e of d.expenses) if (e.cardId === card.id && e.billed) delete e.paid
     })
   }
 
@@ -118,7 +127,7 @@ function CardsView() {
             <div className="kv"><span>Payment due</span><b className={daysUntil(st.nextDue) <= 5 && card.billedOutstanding ? 'text-bad' : ''}>{dateLabel(st.nextDue)} ({daysUntil(st.nextDue)}d)</b></div>
             <div className="kv"><span>EMIs on card</span><b>{st.cardEmis.filter(x => x.st.remaining > 0).length} · {fmt(st.emiMonthlyTotal)}/mo</b></div>
             {card.billedOutstanding > 0 && (
-              <button className="btn btn-sm full mt" onClick={() => confirm(`Mark ${fmt(card.billedOutstanding)} bill as paid?`) && update(d => { d.cards.find(c => c.id === card.id)!.billedOutstanding = 0 })}>
+              <button className="btn btn-sm full mt" onClick={markBillPaid}>
                 ✓ Mark bill as paid
               </button>
             )}
@@ -127,7 +136,7 @@ function CardsView() {
       ) : <Empty icon="💳" title="Add your first credit card" text="Track limits, unbilled spends, statement & due dates." action={<button className="btn" onClick={() => setCardForm(blank)}>Add card</button>} />}
 
       {cardForm && <CardForm card={cardForm} onClose={() => setCardForm(null)} onSaved={id => setSelected(id)} />}
-      {adding && card && <ExpenseForm title={`Unbilled spend · ${card.bank} ${card.name}`} expense={newExpense({ method: 'card', cardId: card.id, billed: false, category: 'Shopping' })} onClose={() => setAdding(false)} />}
+      {adding && card && <ExpenseForm title={`Unbilled spend · ${card.bank} ${card.name}`} expense={newExpense({ method: 'card', cardId: card.id, billed: false, paid: false, category: 'Shopping' })} onClose={() => setAdding(false)} />}
     </>
   )
 }

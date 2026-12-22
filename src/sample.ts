@@ -86,6 +86,7 @@ export function sampleData(): AppData {
   add(0, 2, 'Diwali shopping', 'Shopping', 18500, { method: 'card', cardId: 'hdfc' })
   add(0, 3, 'Sweets & decor', 'Gifts & Donations', 4800, { method: 'card', cardId: 'hdfc' })
   for (const e of expenses) if (e.method !== 'card') { delete e.billed; delete e.cardId }
+  for (const e of expenses) if (e.cardId && !e.billed) e.paid = false // still owed to the card
 
   const emis = [
     {

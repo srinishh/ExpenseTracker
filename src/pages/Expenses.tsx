@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { useStore } from '../store'
 import { Card, Empty, Field, Modal, NumInput, PageHeader, Progress, Stat } from '../components/ui'
-import type { Bucket, Emi, Expense, PaymentMethod } from '../types'
+import type { Bucket, CreditCard, Emi, Expense, PaymentMethod } from '../types'
 import { BucketPicker } from './Split'
 import { FAMILY, MemberSpending } from '../components/MemberSpending'
 import { EmiForm } from './CreditCards'
 import {
-  BUCKETS, BUCKET_LABEL, CATEGORY_EMOJI, EXPENSE_CATEGORIES, addMonths, bucketOf, emiExpenseRows, emiStatus, getAllocation, currentYM, dateLabel, daysUntil, dueDate, expensesInMonth, isMonthly, isPaid, fmt, groupSum, monthLabel, sumBy, todayISO, uid,
+  BUCKETS, BUCKET_LABEL, CATEGORY_EMOJI, EXPENSE_CATEGORIES, addMonths, bucketOf, emiExpenseRows, emiStatus, getAllocation, currentYM, dateLabel, daysUntil, dueDate, expensesInMonth, isMonthly, isPaid, isUnbilled, fmt, groupSum, monthLabel, sumBy, todayISO, uid,
 } from '../utils'
 
 export const METHOD_LABEL: Record<PaymentMethod, string> = { upi: '📱 UPI', cash: '💵 Cash', card: '💳 Card', bank: '🏦 Bank' }
@@ -93,7 +93,7 @@ export default function Expenses() {
         <Stat icon="🔁" label="Recurring" value={fmt(sumBy(all.filter(e => e.recurring), e => e.amount))} sub="fixed monthly costs" />
       </div>
 
-      <ToPay rows={all} ym={ym} paidBox={paidBox} onShowAll={() => { setUnpaidOnly(true); setMember(''); setBucket(''); setCat(''); setQ('') }} />
+      <ToPay rows={all} ym={ym} cards={data.cards} paidBox={paidBox} onShowAll={() => { setUnpaidOnly(true); setMember(''); setBucket(''); setCat(''); setQ('') }} />
 
       <Card title="👥 Spending by family member" action={member && <button className="link" onClick={() => setMember('')}>Show everyone</button>}>
         <p className="muted small mb">Each person's top categories this month{bucket || cat || q ? ' (matching your filters below)' : ''}. Tap a person to see only their expenses.</p>
@@ -129,7 +129,7 @@ export default function Expenses() {
                 {paidBox(e)}
                 <span className="tx-icon">{CATEGORY_EMOJI[e.category] ?? '📦'}</span>
                 <div className="grow">
-                  <div>{e.description}<span className={`pill pill-${bucketOf(e, map)}`}>{BUCKET_LABEL[bucketOf(e, map)]}</span>{e.recurring && <span className="pill">monthly</span>}{e.emiId && <span className="pill pill-emi">{e.cardId ? 'Card EMI' : 'Loan EMI'} {e.instalment}</span>}{e.cardId && !e.billed && <span className="pill pill-warn">unbilled</span>}{!isPaid(e, ym) && <DuePill date={dueDate(e, ym)} />}</div>
+                  <div>{e.description}<span className={`pill pill-${bucketOf(e, map)}`}>{BUCKET_LABEL[bucketOf(e, map)]}</span>{e.recurring && <span className="pill">monthly</span>}{e.emiId && <span className="pill pill-emi">{e.cardId ? 'Card EMI' : 'Loan EMI'} {e.instalment}</span>}{isUnbilled(e, ym) && <span className="pill pill-warn">unbilled</span>}{!isPaid(e, ym) && <DuePill date={dueDate(e, ym, data.cards)} />}</div>
                   <div className="muted small">
                     {e.recurring ? 'Every month' : dateLabel(e.date)} · {e.category} · {METHOD_LABEL[e.method]}{e.cardId && ` ${cardName(e.cardId)}`}
                     {memberName(e.memberId) && ` · for ${memberName(e.memberId)}`}
@@ -159,13 +159,13 @@ function DuePill({ date }: { date: string }) {
 }
 
 /** What this month still needs paying: overdue first, then by due date. */
-function ToPay({ rows, ym, paidBox, onShowAll }: {
-  rows: Expense[]; ym: string; paidBox: (e: Expense) => React.ReactNode; onShowAll: () => void
+function ToPay({ rows, ym, cards, paidBox, onShowAll }: {
+  rows: Expense[]; ym: string; cards: CreditCard[]; paidBox: (e: Expense) => React.ReactNode; onShowAll: () => void
 }) {
   const total = sumBy(rows, e => e.amount)
-  const unpaid = rows.filter(e => !isPaid(e, ym)).sort((a, b) => dueDate(a, ym).localeCompare(dueDate(b, ym)))
+  const unpaid = rows.filter(e => !isPaid(e, ym)).sort((a, b) => dueDate(a, ym, cards).localeCompare(dueDate(b, ym, cards)))
   const left = sumBy(unpaid, e => e.amount)
-  const overdue = unpaid.filter(e => daysUntil(dueDate(e, ym)) < 0)
+  const overdue = unpaid.filter(e => daysUntil(dueDate(e, ym, cards)) < 0)
   const shown = unpaid.slice(0, 6)
   return (
     <Card title={`✅ To pay · ${monthLabel(ym, true)}`}
@@ -185,15 +185,15 @@ function ToPay({ rows, ym, paidBox, onShowAll }: {
               {paidBox(e)}
               <span className="tx-icon">{CATEGORY_EMOJI[e.category] ?? '📦'}</span>
               <div className="grow">
-                <div>{e.description}<DuePill date={dueDate(e, ym)} /></div>
-                <div className="muted small">{dateLabel(dueDate(e, ym))} · {e.emiId ? (e.cardId ? 'Card EMI' : 'Loan EMI') : e.recurring ? 'Monthly' : e.category}</div>
+                <div>{e.description}<DuePill date={dueDate(e, ym, cards)} /></div>
+                <div className="muted small">{dateLabel(dueDate(e, ym, cards))} · {e.emiId ? (e.cardId ? 'Card EMI' : 'Loan EMI') : e.recurring ? 'Monthly' : e.category}</div>
               </div>
               <b>{fmt(e.amount)}</b>
             </li>
           ))}
         </ul>
       ) : <p className="muted mt">🎉 Everything for {monthLabel(ym, true)} is paid.</p>}
-      <p className="muted small mt">Tick the box when you pay. Monthly bills and EMIs reset each month, and one-off expenses count as paid unless you untick them.</p>
+      <p className="muted small mt">Tick the box when you pay. Monthly bills and EMIs reset each month, new card spends stay here until you pay the card bill, and other one-off expenses count as paid unless you untick them.</p>
     </Card>
   )
 }
@@ -212,6 +212,9 @@ export function ExpenseForm({ expense, onClose, onDelete, title }: {
   const { data, update } = useStore()
   const [f, setF] = useState(expense)
   const autoBucket = getAllocation(data).map[f.category] ?? 'wants'
+  // A new card spend is still owed to the bank; anything else is normally paid on the spot
+  const setMethod = (method: PaymentMethod) =>
+    setF({ ...f, method, ...(!f.id && { paid: method === 'card' ? false : undefined }) })
   const save = (e: React.FormEvent) => {
     e.preventDefault()
     const clean: Expense = { ...f }
@@ -243,7 +246,7 @@ export function ExpenseForm({ expense, onClose, onDelete, title }: {
           </select>
         </Field>
         <Field label="Paid via">
-          <select value={f.method} onChange={e => setF({ ...f, method: e.target.value as PaymentMethod })}>
+          <select value={f.method} onChange={e => setMethod(e.target.value as PaymentMethod)}>
             {Object.entries(METHOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
           </select>
         </Field>
@@ -265,7 +268,7 @@ export function ExpenseForm({ expense, onClose, onDelete, title }: {
         {!f.recurring && (
           <label className="check span-2">
             <input type="checkbox" checked={f.paid !== false} onChange={e => setF({ ...f, paid: e.target.checked ? undefined : false })} />
-            Already paid (untick to track it in "To pay")
+            Already paid {f.method === 'card' ? '(paid spends drop off the card\'s unbilled list)' : '(untick to track it in "To pay")'}
           </label>
         )}
         <label className="check span-2">
